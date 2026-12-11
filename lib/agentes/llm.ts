@@ -1,6 +1,6 @@
 import 'server-only';
 import type { z } from 'zod';
-import { configLLM } from '@/lib/entorno';
+import { configLLM, type NivelModelo } from '@/lib/entorno';
 
 const OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
 
@@ -21,16 +21,16 @@ export function extraerJSON(texto: string): unknown {
 }
 
 /**
- * Llama al modelo de OpenRouter y valida la respuesta con zod.
+ * Llama al modelo de OpenRouter del nivel indicado ('rapido' o 'fuerte') y valida la respuesta con zod.
  * Lanza ErrorLLM si falla la red o si el modelo devuelve algo inválido.
  * Nunca registra la llave ni el contenido de la conversación.
  */
 export async function pedirJSON<T>(
   esquema: z.ZodType<T>,
   mensajes: Mensaje[],
-  opciones: { maxTokens?: number } = {},
+  opciones: { nivel: NivelModelo; maxTokens?: number },
 ): Promise<T> {
-  const cfg = configLLM();
+  const cfg = configLLM(opciones.nivel);
   if (!cfg) throw new ErrorLLM('LLM no configurado');
 
   let res: Response;

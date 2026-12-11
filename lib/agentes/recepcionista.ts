@@ -24,7 +24,7 @@ export async function clasificar(texto: string): Promise<Categoria> {
       { role: 'system', content: SISTEMA },
       { role: 'user', content: texto },
     ],
-    { maxTokens: 30 },
+    { nivel: 'rapido', maxTokens: 30 },
   );
   return r.categoria;
 }

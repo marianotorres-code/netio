@@ -27,8 +27,22 @@ npm run dev                  # http://localhost:3000
 Si faltan variables de entorno, las rutas devuelven respuestas de prueba fijas (mocks), útiles para diseñar la UI.
 
 ## Configurar la habilidad de mensajes
-1. En Supabase > SQL Editor ejecuta `supabase/migrations/0001_mensajes.sql`.
+1. En Supabase > SQL Editor ejecuta, en orden, `supabase/migrations/0001_mensajes.sql` y `0002_tope_turnos.sql`.
 2. Crea un bot con @BotFather y pon el token en `TELEGRAM_BOT_TOKEN`.
 3. El familiar abre el bot y le manda cualquier mensaje; obtén su `chat_id` en `https://api.telegram.org/bot<TOKEN>/getUpdates`.
 4. Inserta el contacto: `insert into contactos (nombre, relacion, telegram_chat_id) values ('Ana', 'hija', '123456789');`
 5. Llena `.env.local` (local) y las variables de entorno en Vercel.
+
+## Modelos (dos niveles)
+| Variable | Quién la usa | Sugerencia |
+|---|---|---|
+| `OPENROUTER_MODEL_RAPIDO` | recepcionista (clasificar) | un modelo barato y rápido |
+| `OPENROUTER_MODEL_FUERTE` | especialistas (mensajes, documentos, respuestas habladas) | un Claude Sonnet |
+| `OPENROUTER_MODEL` | respaldo si falta alguno de los dos | — |
+
+Si no hay llave o algún nivel se queda sin modelo, la API usa mocks.
+
+## Tope de turnos (demo pública)
+Para que nadie gaste el presupuesto con el enlace público, cada turno que llega al modelo se cuenta en Supabase:
+máximo **40 por sesión por hora** y **300 en total por hora** (ajustables con `NETIO_TOPE_SESION_HORA` y `NETIO_TOPE_GLOBAL_HORA`).
+Al pasarse, `/api/turno` responde 429 con una frase amable en `habla`. Si no se puede verificar el tope, el turno se niega.

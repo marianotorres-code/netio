@@ -6,6 +6,7 @@ import { prepararMensaje } from '@/lib/agentes/mensajes';
 import { contieneDatoSensible, pedirConfirmacionMensaje, RESPUESTA_SENSIBLE } from '@/lib/agentes/guardian';
 import { ErrorLLM } from '@/lib/agentes/llm';
 import { supabaseServidor, type Contacto } from '@/lib/supabase';
+import { registrarTurno, RESPUESTA_TOPE } from '@/lib/limite';
 
 const ERROR_AMABLE: TurnoSalida = {
   estado: 'error',
@@ -45,6 +46,10 @@ export async function POST(request: Request) {
   if (contieneDatoSensible(texto)) return Response.json(RESPUESTA_SENSIBLE);
 
   try {
+    // Tope de turnos por hora: se revisa justo antes de gastar en el modelo.
+    const tope = await registrarTurno(entrada.sesionId.slice(0, 100));
+    if (tope !== 'ok') return Response.json(RESPUESTA_TOPE[tope], { status: 429 });
+
     const categoria = await clasificar(texto);
     if (categoria !== 'mensaje') {
       return Response.json({ estado: 'hablando', habla: RESPUESTA_NO_DISPONIBLE[categoria] } satisfies TurnoSalida);

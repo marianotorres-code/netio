@@ -34,7 +34,7 @@ export async function prepararMensaje(texto: string, contactos: Contacto[]): Pro
       { role: 'system', content: SISTEMA },
       { role: 'user', content: `Contactos: ${JSON.stringify(lista)}\n\nLo que dijo la persona: ${texto}` },
     ],
-    { maxTokens: 300 },
+    { nivel: 'fuerte', maxTokens: 300 },
   );
 
   // Solo aceptamos ids que existen de verdad.

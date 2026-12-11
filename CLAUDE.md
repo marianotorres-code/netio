@@ -22,7 +22,9 @@ Entrega: repo público, video de 2 minutos y una descripción (qué problema res
 - Next.js (App Router, TypeScript, Tailwind) desplegado en Vercel.
 - Supabase (Postgres).
 - LLM vía OpenRouter (API compatible con OpenAI, base URL `https://openrouter.ai/api/v1`).
-  Llave en `OPENROUTER_API_KEY`, modelo en `OPENROUTER_MODEL`. **Nada hardcodeado** (ni llave ni id de modelo).
+  Llave en `OPENROUTER_API_KEY`. Dos niveles de modelo: `OPENROUTER_MODEL_RAPIDO` (recepcionista) y
+  `OPENROUTER_MODEL_FUERTE` (especialistas y respuestas habladas); `OPENROUTER_MODEL` es el respaldo.
+  Toda llamada a `pedirJSON` declara su `nivel`. **Nada hardcodeado** (ni llave ni id de modelo).
 - Voz: reconocimiento y síntesis del navegador (Chrome, Web Speech API) en el frontend. El backend solo recibe y devuelve texto (y, si acaso, una imagen en base64).
 - Avisos a la familia por Telegram (después).
 
@@ -38,6 +40,7 @@ lib/agentes/              llm (OpenRouter+zod), recepcionista, mensajes, guardi�
 lib/entorno.ts            lee env; si falta algo -> mocks (lib/mock.ts)
 lib/supabase.ts           cliente service role (solo servidor)
 lib/telegram.ts           envío por Bot API
+lib/limite.ts             tope de turnos por hora (sesión y global) vía Supabase
 supabase/migrations/      SQL que se ejecuta a mano en el SQL Editor
 ```
 
@@ -46,6 +49,7 @@ supabase/migrations/      SQL que se ejecuta a mano en el SQL Editor
 -> especialista de mensajes elige contacto de la BD y redacta -> guardián guarda en `confirmaciones_pendientes` y responde `esperando_confirmacion`.
 `/api/confirmar`: con `acepta: true` pasa la fila de `pendiente` a `procesando` (atómico, evita doble envío), envía por Telegram, registra en `actividad` y responde `listo`.
 Si el modelo responde algo inválido: mensaje amable de error, nunca datos inventados.
+Antes de la primera llamada al modelo, `/api/turno` registra el turno con `registrar_turno` (40/sesión/h, 300/h global); si falla la BD, se niega (429).
 Todo módulo con secretos importa `server-only`.
 
 ## Reglas de seguridad (obligatorias)
