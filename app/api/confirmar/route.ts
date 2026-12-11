@@ -1,32 +1,36 @@
 import type { ConfirmarEntrada, TurnoSalida } from '@/lib/contrato';
+import { flujoRealDisponible } from '@/lib/entorno';
+import { confirmarMock } from '@/lib/mock';
+import { resolverConfirmacion } from '@/lib/agentes/guardian';
 
-// MOCK: respuesta fija, sin modelo ni envío real todavía.
+const ERROR_ENTRADA: TurnoSalida = { estado: 'error', habla: 'Perdón, algo falló. ¿Lo intentamos otra vez?' };
+
 export async function POST(request: Request) {
   let entrada: ConfirmarEntrada;
   try {
     entrada = (await request.json()) as ConfirmarEntrada;
   } catch {
-    return Response.json(
-      { estado: 'error', habla: 'Perdón, algo falló. ¿Lo intentamos otra vez?' } satisfies TurnoSalida,
-      { status: 400 },
-    );
+    return Response.json(ERROR_ENTRADA, { status: 400 });
   }
 
-  if (!entrada?.sesionId || !entrada?.confirmacionId) {
-    return Response.json(
-      { estado: 'error', habla: 'Perdón, algo falló. ¿Lo intentamos otra vez?' } satisfies TurnoSalida,
-      { status: 400 },
-    );
+  if (
+    typeof entrada?.sesionId !== 'string' ||
+    typeof entrada?.confirmacionId !== 'string' ||
+    !entrada.sesionId ||
+    !entrada.confirmacionId
+  ) {
+    return Response.json(ERROR_ENTRADA, { status: 400 });
   }
 
-  if (!entrada.acepta) {
-    return Response.json({ estado: 'listo', habla: 'Está bien, no lo mando.' } satisfies TurnoSalida);
-  }
+  if (!flujoRealDisponible()) return Response.json(confirmarMock(entrada));
 
-  const salida: TurnoSalida = {
-    estado: 'listo',
-    habla: 'Listo, ya le mandé el mensaje a Ana.',
-    hecho: [{ tipo: 'mensaje', detalle: 'Mensaje a Ana: "Llego a las cinco"' }],
-  };
-  return Response.json(salida);
+  try {
+    return Response.json(await resolverConfirmacion(entrada));
+  } catch {
+    console.error('[confirmar] error inesperado');
+    return Response.json({
+      estado: 'error',
+      habla: 'Perdón, algo falló de mi lado. ¿Lo intentamos otra vez en un momento?',
+    } satisfies TurnoSalida);
+  }
 }

@@ -34,8 +34,19 @@ app/api/turno/            POST TurnoEntrada -> TurnoSalida
 app/api/confirmar/        POST ConfirmarEntrada -> TurnoSalida
 app/api/avisos/           GET ?sesionId=... -> Aviso[]
 lib/contrato.ts           tipos compartidos front/back
-lib/agentes/              recepcionista, especialistas y guardián
+lib/agentes/              llm (OpenRouter+zod), recepcionista, mensajes, guardián
+lib/entorno.ts            lee env; si falta algo -> mocks (lib/mock.ts)
+lib/supabase.ts           cliente service role (solo servidor)
+lib/telegram.ts           envío por Bot API
+supabase/migrations/      SQL que se ejecuta a mano en el SQL Editor
 ```
+
+## Flujo de mensajes (paso 3)
+`/api/turno`: guardián filtra datos sensibles -> recepcionista clasifica (mensaje|recordatorio|documento|busqueda|charla)
+-> especialista de mensajes elige contacto de la BD y redacta -> guardián guarda en `confirmaciones_pendientes` y responde `esperando_confirmacion`.
+`/api/confirmar`: con `acepta: true` pasa la fila de `pendiente` a `procesando` (atómico, evita doble envío), envía por Telegram, registra en `actividad` y responde `listo`.
+Si el modelo responde algo inválido: mensaje amable de error, nunca datos inventados.
+Todo módulo con secretos importa `server-only`.
 
 ## Reglas de seguridad (obligatorias)
 1. `.gitignore` excluye `.env*`; solo `.env.example` se sube, y **solo con nombres de variables, sin valores**.

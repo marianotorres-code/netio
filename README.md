@@ -24,4 +24,11 @@ npm run dev                  # http://localhost:3000
 | POST | `/api/confirmar` | `ConfirmarEntrada` | `TurnoSalida` |
 | GET | `/api/avisos?sesionId=...` | — | `Aviso[]` |
 
-Por ahora las rutas devuelven respuestas de prueba fijas (sin modelo).
+Si faltan variables de entorno, las rutas devuelven respuestas de prueba fijas (mocks), útiles para diseñar la UI.
+
+## Configurar la habilidad de mensajes
+1. En Supabase > SQL Editor ejecuta `supabase/migrations/0001_mensajes.sql`.
+2. Crea un bot con @BotFather y pon el token en `TELEGRAM_BOT_TOKEN`.
+3. El familiar abre el bot y le manda cualquier mensaje; obtén su `chat_id` en `https://api.telegram.org/bot<TOKEN>/getUpdates`.
+4. Inserta el contacto: `insert into contactos (nombre, relacion, telegram_chat_id) values ('Ana', 'hija', '123456789');`
+5. Llena `.env.local` (local) y las variables de entorno en Vercel.

@@ -1,46 +1,70 @@
 import type { TurnoEntrada, TurnoSalida } from '@/lib/contrato';
+import { flujoRealDisponible } from '@/lib/entorno';
+import { turnoMock } from '@/lib/mock';
+import { clasificar, RESPUESTA_NO_DISPONIBLE } from '@/lib/agentes/recepcionista';
+import { prepararMensaje } from '@/lib/agentes/mensajes';
+import { contieneDatoSensible, pedirConfirmacionMensaje, RESPUESTA_SENSIBLE } from '@/lib/agentes/guardian';
+import { ErrorLLM } from '@/lib/agentes/llm';
+import { supabaseServidor, type Contacto } from '@/lib/supabase';
 
-// MOCK: respuestas fijas, sin modelo todavía.
+const ERROR_AMABLE: TurnoSalida = {
+  estado: 'error',
+  habla: 'Perdón, no le entendí bien. ¿Me lo repite con otras palabras?',
+};
+
 export async function POST(request: Request) {
   let entrada: TurnoEntrada;
   try {
     entrada = (await request.json()) as TurnoEntrada;
   } catch {
-    return Response.json(
-      { estado: 'error', habla: 'Perdón, no le entendí. ¿Me lo repite?' } satisfies TurnoSalida,
-      { status: 400 },
-    );
+    return Response.json({ estado: 'error', habla: 'Perdón, no le entendí. ¿Me lo repite?' } satisfies TurnoSalida, {
+      status: 400,
+    });
   }
 
-  if (!entrada?.sesionId) {
+  if (!entrada?.sesionId || typeof entrada.sesionId !== 'string') {
     return Response.json(
       { estado: 'error', habla: 'Perdón, algo falló. Toque el botón otra vez.' } satisfies TurnoSalida,
       { status: 400 },
     );
   }
 
-  const texto = (entrada.texto ?? '').toLowerCase();
+  // Sin llaves configuradas: respuestas de prueba.
+  if (!flujoRealDisponible()) return Response.json(turnoMock(entrada));
 
-  let salida: TurnoSalida;
   if (entrada.imagenBase64) {
-    salida = {
-      estado: 'hablando',
-      habla:
-        'Es un recibo de la luz. Dice que debe pagar antes del 20 de diciembre. No necesita hacer nada hoy.',
-      hecho: [{ tipo: 'explicacion', detalle: 'Recibo de luz, vence el 20 de diciembre.' }],
-    };
-  } else if (texto.includes('mensaje')) {
-    salida = {
-      estado: 'esperando_confirmacion',
-      habla: '¿Le mando a Ana el mensaje: "Llego a las cinco"? Diga sí o no.',
-      confirmacion: { id: 'conf-demo-1', resumen: 'Mandar a Ana: "Llego a las cinco"' },
-    };
-  } else {
-    salida = {
-      estado: 'hablando',
-      habla: 'Con gusto le ayudo. Puedo mandar mensajes, ponerle recordatorios o explicarle un papel con una foto.',
-    };
+    return Response.json({ estado: 'hablando', habla: RESPUESTA_NO_DISPONIBLE.documento } satisfies TurnoSalida);
   }
 
-  return Response.json(salida);
+  const texto = (entrada.texto ?? '').trim().slice(0, 1000);
+  if (!texto) {
+    return Response.json({ estado: 'hablando', habla: 'No le escuché. Toque el botón y hábleme.' } satisfies TurnoSalida);
+  }
+
+  // El guardián revisa ANTES de mandar nada al modelo.
+  if (contieneDatoSensible(texto)) return Response.json(RESPUESTA_SENSIBLE);
+
+  try {
+    const categoria = await clasificar(texto);
+    if (categoria !== 'mensaje') {
+      return Response.json({ estado: 'hablando', habla: RESPUESTA_NO_DISPONIBLE[categoria] } satisfies TurnoSalida);
+    }
+
+    const { data: contactos, error } = await supabaseServidor()
+      .from('contactos')
+      .select('id, nombre, relacion, telegram_chat_id')
+      .returns<Contacto[]>();
+    if (error) {
+      console.error('[turno] no se pudieron leer los contactos');
+      return Response.json(ERROR_AMABLE);
+    }
+
+    const r = await prepararMensaje(texto, contactos ?? []);
+    if (!r.ok) return Response.json({ estado: 'hablando', habla: r.habla } satisfies TurnoSalida);
+
+    return Response.json(await pedirConfirmacionMensaje(entrada.sesionId, r.contacto, r.mensaje));
+  } catch (e) {
+    console.error(`[turno] ${e instanceof ErrorLLM ? `modelo: ${e.message}` : 'error inesperado'}`);
+    return Response.json(ERROR_AMABLE);
+  }
 }
